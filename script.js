@@ -26,6 +26,16 @@ let lastFrame = 0;
 const frameGap = 1000 / 36; 
 let mode = 0;
 
+const ptr = {
+  x: -999,
+  y: -999,
+  tx: -999, 
+  ty: -999,
+  force: 0,
+  active: false
+};
+let brushR = 110;
+
 function applyFont() {
     ctx.font = `${cell}px 'Fragment Mono', ui-monospace, Menlo, Consolas, monospace`;
     ctx.textBaseline = 'top'
@@ -41,6 +51,7 @@ function setupGrid() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   cell = w < 640 ? 15 : 13;
+  brushR = w < 640 ? 85 : 120;
   cols = Math.ceil(w / cell);
   rows = Math.ceil(h / cell);
   
@@ -53,10 +64,15 @@ function renderWave(time) {
   ctx.fillRect(0, 0, w, h);
 
   let prevShade = -1;
+  const useBrush = ptr.force > 0.01;
+  const rSq = brushR * brushR;
 
   for (let y = 0; y < rows; y++) {
     const ny = y / rows;
     const py = y * cell;
+
+    const dy = py - ptr.y;
+    const rowHit = useBrush && dy * dy < rSq;
 
     for (let x = 0; x < cols; x++) {
       const nx = x / cols;
@@ -70,56 +86,16 @@ function renderWave(time) {
 
       const w1 = Math.sin(nx * 7.5 + time * 0.85 + Math.sin(ny * 4.5 - time * 0.4) * 1.4);
       const w2 = Math.cos(ny * 10.0 - time * 0.65 + Math.sin(nx * 4.0 + time * 0.3) * 1.6);
-      const val = (w1 * 0.55 + w2 * 0.45 + 1) * 0.5;
+      let val = (w1 * 0.55 + w2 * 0.45 + 1) * 0.5;
 
-      const idx = Math.min(rampMax, Math.floor(val * ramp.length));
-      if (idx <= 0) continue;
-
-      const s = idx <= 2 ? 0 : idx <= 4 ? 1 : idx <= 6 ? 2 : 3;
-      if (s !== prevShade) {
-        ctx.fillStyle = shades[s];
-        prevShade = s;
+      if (rowHit) {
+        const dx = x * cell - ptr.x;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < rSq) {
+          val *= 1 - (1 - dSq / rSq) * ptr.force * 1.2;
+          if (val <= 0.04) continue;
+        }
       }
-
-      ctx.fillText(ramp[idx], x * cell, py);
-    }
-  }
-}
-
-function renderAurora(time) {
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, w, h);
-
-  let prevShade = -1;
-
-  for (let y = 0; y < rows; y++) {
-    const ny = y / rows;
-    const py = y * cell;
-
-    for (let x = 0; x < cols; x++) {
-      const nx = x / cols;
-
- 
-      const d = nx + ny;
-      const a = nx - ny;
-
-      const warp =
-        Math.sin(a * 3.4 - time * 0.55) * 0.28 +
-        Math.cos(d * 2.6 + time * 0.35) * 0.15;
-
-      const band = Math.sin((d + warp) * 5.6 - time * 0.65);
-      const silk = Math.cos(a * 4.2 + warp * 2.8 - time * 0.45);
-      let val = (band * 0.64 + silk * 0.36 + 1) * 0.5;
-
-      
-      const rift = Math.abs((d - 1.0) + Math.sin(a * 2.4 - time * 0.4) * 0.11);
-      if (rift < 0.085) {
-        val *= rift / 0.085;
-      }
-
-     
-      if (val < 0.22) continue;
-      val = (val - 0.22) / 0.78;
 
       const idx = Math.min(rampMax, Math.floor(val * ramp.length));
       if (idx <= 0) continue;
@@ -135,7 +111,88 @@ function renderAurora(time) {
   }
 }
 
+function renderAurora(time) {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+
+  let prevShade = -1;
+  const useBrush = ptr.force > 0.01;
+  const rSq = brushR * brushR;
+
+  for (let y = 0; y < rows; y++) {
+    const ny = y / rows;
+    const py = y * cell;
+
+    const dy = py - ptr.y;
+    const rowHit = useBrush && dy * dy < rSq;
+
+    for (let x = 0; x < cols; x++) {
+      const nx = x / cols;
+
+      const d = nx + ny;
+      const a = nx - ny;
+
+      const warp =
+        Math.sin(a * 3.4 - time * 0.55) * 0.28 +
+        Math.cos(d * 2.6 + time * 0.35) * 0.15;
+
+      const band = Math.sin((d + warp) * 5.6 - time * 0.65);
+      const silk = Math.cos(a * 4.2 + warp * 2.8 - time * 0.45);
+      let val = (band * 0.64 + silk * 0.36 + 1) * 0.5;
+
+      const rift = Math.abs((d - 1.0) + Math.sin(a * 2.4 - time * 0.4) * 0.11);
+      if (rift < 0.085) {
+        val *= rift / 0.085;
+      }
+
+      if (val < 0.22) continue;
+      val = (val - 0.22) / 0.78;
+
+      if (rowHit) {
+        const dx = x * cell - ptr.x;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < rSq) {
+          val *= 1 - (1 - dSq / rSq) * ptr.force * 1.2;
+          if (val <= 0.04) continue;
+        }
+      }
+
+      const idx = Math.min(rampMax, Math.floor(val * ramp.length));
+      if (idx <= 0) continue;
+
+      const s = idx <= 2 ? 0 : idx <= 5 ? 1 : idx <= 7 ? 2 : 3;
+      if (s !== prevShade) {
+        ctx.fillStyle = shades[s];
+        prevShade = s;
+      }
+
+      ctx.fillText(ramp[idx], x * cell, py);
+    }
+  }
+}
 const patterns = [renderWave, renderAurora];
+
+function onPointerMove(e) {
+  if (e.target && e.target.closest('.dock')) return;
+
+  if (!ptr.active && ptr.force < 0.05) {
+    ptr.x = e.clientX;
+    ptr.y = e.clientY;
+  }
+  ptr.tx = e.clientX;
+  ptr.ty = e.clientY;
+  ptr. active = true;
+}
+
+function onPointerEnd(){
+  ptr.active = false;
+}
+
+window.addEventListener('pointerdown', onPointerMove, { passive: true});
+window.addEventListener('pointermove', onPointerMove, { passive: true});
+window.addEventListener('pointerup', onPointerEnd);
+window.addEventListener('pointercancel', onPointerEnd);
+document.addEventListener('pointerleave', onPointerEnd);
 
 function setTheme(name) {
   if (!palettes[name]) return;
@@ -183,6 +240,14 @@ function loop(now) {
 
   lastFrame = now;
   t += 0.03;
+  if (ptr.active) {
+    ptr.x += (ptr.tx - ptr.x) * 0.28;
+    ptr.y += (ptr.ty - ptr.y) * 0.28;
+    ptr.force += (1 - ptr.force) * 0.24;
+  } else if (ptr.force > 0.01) {
+    ptr.force *= 0.86;
+    if (ptr.force < 0.01) ptr.force = 0;
+  }
   patterns[mode](t);
 }
 

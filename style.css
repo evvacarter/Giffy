@@ -18,6 +18,7 @@ html, body {
     width: 100vh;
     height: 100vh;
     background: #000;
+    touch-action: none;
 }
 .brand, .sign {
     position: fixed;
